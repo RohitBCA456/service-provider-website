@@ -3,6 +3,7 @@ import { Message } from "../Models/Message.Model.js";
 import { uploadOnCloudinary } from "../utilities/Cloudinary.utilities.js";
 import { Resend } from "resend";
 import { redisClient } from "../config/redis.config.js";
+import { invalidateProviderCache } from "../utilities/invalidateProviderCache.js";
 
 export const registerUser = async (req, res) => {
   try {
@@ -13,7 +14,6 @@ export const registerUser = async (req, res) => {
     console.log("Registering customer with data:", {
       name,
       email,
-      password,
       role,
       latitude,
       longitude,
@@ -56,6 +56,8 @@ export const registerUser = async (req, res) => {
       },
       avatar: avatarUrl,
     });
+
+    await invalidateProviderCache();
 
     return res.status(200).json({
       success: true,

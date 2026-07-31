@@ -7,7 +7,7 @@ let io;
 export const initSocket = (httpServer) => {
   io = new Server(httpServer, {
     cors: {
-      origin: process.env.ORIGIN,
+      origin: process.env.ORIGIN || "http://localhost:5173",
       methods: ["GET", "POST"],
     },
   });

@@ -134,6 +134,8 @@ export default function MarqueeProviderDemo() {
           withCredentials: true,
         });
         const data = res.data;
+
+        console.log(res.data);
         setProviders(data);
       } catch (error) {
         console.error("Error fetching providers:", error);

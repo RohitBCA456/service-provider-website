@@ -21,7 +21,7 @@ app.use(express.static("public"));
 
 app.use(
   cors({
-    origin: process.env.ORIGIN,
+    origin: process.env.ORIGIN || "http://localhost:5173",
     methods: ["GET", "POST", "PUT", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
@@ -42,6 +42,12 @@ app.on('error', (err) => {
   console.error(`App error: ${err.message}`);
 })
 
-redisClient.connect();
+redisClient.on("connect", () => {
+  console.log("Connected to Redis successfully");
+});
+
+redisClient.on("error", (err) => {
+  console.error("Redis Error:", err.message);
+});
 
 export { app, server };

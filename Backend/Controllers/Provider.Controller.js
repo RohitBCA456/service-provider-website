@@ -2,6 +2,7 @@ import { redisClient } from "../config/redis.config.js";
 import { Booking } from "../Models/Booking.Model.js";
 import { User } from "../Models/User.Model.js";
 import { uploadOnCloudinary } from "../utilities/Cloudinary.utilities.js";
+import { invalidateProviderCache } from "../utilities/invalidateProviderCache.js";
 
 export const getALLNearByProviders = async (req, res) => {
   try {
@@ -142,6 +143,8 @@ export const updateProviderProfile = async (req, res) => {
       JSON.stringify(provider),
     );
 
+    await invalidateProviderCache();
+
     return res.json({ message: "Provider updated", provider });
   } catch (error) {
     console.log(error);
@@ -223,6 +226,14 @@ export const updateServicePair = async (req, res) => {
 
     await user.save();
 
+    await invalidateProviderCache();
+
+    await redisClient.setEx(
+      `currentUser:${user._id}`,
+      3600,
+      JSON.stringify(user),
+    );
+
     return res.status(200).json({
       message: "Service and pricing updated",
       services: user.servicesOffered,
@@ -255,6 +266,14 @@ export const deleteServicePair = async (req, res) => {
     user.Pricing.splice(index, 1);
 
     await user.save();
+
+    await invalidateProviderCache();
+
+    await redisClient.setEx(
+      `currentUser:${user._id}`,
+      3600,
+      JSON.stringify(user),
+    );
 
     return res.status(200).json({
       message: "Service and pricing deleted",

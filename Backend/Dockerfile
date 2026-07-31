@@ -1,13 +1,16 @@
-FROM node:20-alpine AS builder
+FROM node:20-alpine
+
 WORKDIR /app
+
+# Install production dependencies
 COPY package*.json ./
 RUN npm install --production
-COPY . .
-RUN npm run build
 
-FROM node:20-alpine
-WORKDIR /app
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package.json .
-CMD ["node", "./dist/app.js"]
+# Copy application source code
+COPY . .
+
+# Expose your backend port
+EXPOSE 5000
+
+# Start the Node.js application directly from source
+CMD ["node", "app.js"]
