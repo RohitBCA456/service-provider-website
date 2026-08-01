@@ -25,22 +25,25 @@ app.use(
     methods: ["GET", "POST", "PUT", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
-  })
+  }),
 );
 
 const server = http.createServer(app);
 
 initSocket(server);
 
+app.get("/health", (req, res) => {
+  res.status(200).json({ message: "Server is healthy" });
+});
 
 app.use("/api/v1/customers", customerRouter);
 app.use("/api/v1/providers", providerRouter);
 app.use("/api/v1/booking", bookingRouter);
 app.use("/api/v1/auth", authRouter);
 
-app.on('error', (err) => {
+app.on("error", (err) => {
   console.error(`App error: ${err.message}`);
-})
+});
 
 redisClient.on("connect", () => {
   console.log("Connected to Redis successfully");
