@@ -9,6 +9,7 @@ import authRouter from "./Routers/Auth.Router.js";
 import http from "http";
 import { initSocket } from "./utilities/Socket.utility.js";
 import { redisClient } from "./config/redis.config.js";
+import { connectDB } from "./Database/Db.js";
 
 dotenv.config({ path: "./.env" });
 
@@ -52,5 +53,7 @@ redisClient.on("connect", () => {
 redisClient.on("error", (err) => {
   console.error("Redis Error:", err.message);
 });
+
+await connectDB();
 
 export { app, server };
