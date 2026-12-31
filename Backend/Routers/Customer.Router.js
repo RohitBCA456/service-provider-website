@@ -5,7 +5,7 @@ import { upload } from "../Middlewares/Multer.Middleware.js";
 
 const router = Router();
 
-router.route('/updateCustomer').put(upload.single("avatar"), authMiddleware, updateCustomerProfile)
+router.route('/updateCustomer').put(authMiddleware, upload.single("avatar"), updateCustomerProfile)
 router.route('/logoutCustomer').get(authMiddleware, logoutCustomer);
 
 export default router;

@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { FaEdit, FaTrash, FaSave, FaPlus } from "react-icons/fa";
@@ -23,7 +24,7 @@ const UserServices = () => {
     const fetchCurrentUser = async () => {
       try {
         const res = await axios.get(
-          "https://service-provider-website.onrender.com/api/v1/auth/getCurrentUser",
+          `${API_URL}/api/v1/auth/getCurrentUser`,
           { withCredentials: true }
         );
         const fetchedUser = res.data.user;
@@ -41,7 +42,7 @@ const UserServices = () => {
     setIsDeletingIndex(index);
     try {
       await axios.delete(
-        "https://service-provider-website.onrender.com/api/v1/providers/deleteServicePairs",
+        `${API_URL}/api/v1/providers/deleteServicePairs`,
         {
           data: { index },
           withCredentials: true,
@@ -72,7 +73,7 @@ const UserServices = () => {
     setIsEditingIndex(editIndex);
     try {
       await axios.put(
-        "https://service-provider-website.onrender.com/api/v1/providers/updateServicePairs",
+        `${API_URL}/api/v1/providers/updateServicePairs`,
         {
           index: editIndex,
           service: editService,
@@ -105,7 +106,7 @@ const UserServices = () => {
     setIsAdding(true);
     try {
       await axios.put(
-        "https://service-provider-website.onrender.com/api/v1/providers/updateProvider",
+        `${API_URL}/api/v1/providers/updateProvider`,
         {
           name: user.name,
           servicesOffered: newService,

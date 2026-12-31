@@ -1,3 +1,4 @@
+import { escapeHtml } from "../utilities/escapeHtml.js";
 import { User } from "../Models/User.Model.js";
 import { Message } from "../Models/Message.Model.js";
 import { uploadOnCloudinary } from "../utilities/Cloudinary.utilities.js";
@@ -28,7 +29,10 @@ export const registerUser = async (req, res) => {
       return res.status(400).json({ message: "All fields are required" });
     }
 
-    if (!email.includes("@")) {
+    if (
+      [name, email, password].some((v) => typeof v !== "string") ||
+      !email.includes("@")
+    ) {
       return res.status(400).json({ message: "Invalid email format" });
     }
 
@@ -75,13 +79,13 @@ export const Login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !password) {
       return res
         .status(400)
         .json({ message: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+password");
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -92,8 +96,6 @@ export const Login = async (req, res) => {
     }
 
     const token = user.generateAuthToken();
-    user.accessToken = token;
-    await user.save();
 
     const user_data = {
       userRole: user.role,
@@ -142,7 +144,7 @@ export const getUserDetails = async (req, res) => {
       return res.status(400).json({ message: "User ID is required" });
     }
 
-    const key = `userDetails:${userId}`;
+    const key = `userDetails:v2:${userId}`;
 
     const cachedUser = await redisClient.get(key);
 
@@ -155,13 +157,13 @@ export const getUserDetails = async (req, res) => {
       });
     }
 
-    const user = await User.findById(userId).select("-password");
+    const user = await User.findById(userId).select("name avatar role");
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    await redisClient.setEx(key, 3600, JSON.stringify(user));
+    await redisClient.setex(key, 3600, JSON.stringify(user));
 
     console.log("User details fetched from MongoDB and cached in Redis");
 
@@ -175,14 +177,22 @@ export const getUserDetails = async (req, res) => {
   }
 };
 
+const isParticipant = (roomId, userId) =>
+  typeof roomId === "string" && roomId.split("-").includes(userId);
+
 export const getChatHistory = async (req, res) => {
   const { roomId } = req.params;
-  const { cursor, limit = 20 } = req.query;
-  const isFirstPage = !cursor;
-  const cacheKey = `chat:${roomId}:latest`;
+  const { cursor } = req.query;
+  if (!isParticipant(roomId, req.user.id)) {
+    return res.status(403).json({ message: "Not your conversation" });
+  }
+
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50);
+  const cacheKey = `chat:v2:${roomId}:latest`;
+  const useCache = !cursor && limit === 20;
 
   try {
-    if (isFirstPage) {
+    if (useCache) {
       const cachedData = await redisClient.get(cacheKey);
       if (cachedData) return res.status(200).json(JSON.parse(cachedData));
     }
@@ -190,19 +200,20 @@ export const getChatHistory = async (req, res) => {
     const query = { roomId };
     if (cursor) query.createdAt = { $lt: new Date(cursor) };
 
-    const messages = await Message.find(query)
+    const newestFirst = await Message.find(query)
       .sort({ createdAt: -1 })
-      .limit(Number(limit));
+      .limit(limit);
+    const messages = newestFirst.reverse();
 
     const response = {
       success: true,
-      messages: messages.reverse(),
-      nextCursor:
-        messages.length > 0 ? messages[messages.length - 1].createdAt : null,
+      messages,
+      // The next page is older than the oldest message on this one.
+      nextCursor: messages.length === limit ? messages[0].createdAt : null,
     };
 
-    if (isFirstPage) {
-      await redisClient.setEx(cacheKey, 3600, JSON.stringify(response));
+    if (useCache) {
+      await redisClient.setex(cacheKey, 3600, JSON.stringify(response));
     }
 
     res.status(200).json(response);
@@ -215,7 +226,7 @@ export const getCurrentUser = async (req, res) => {
   try {
     const userId = req.user?.id;
 
-    const key = `currentUser:${userId}`;
+    const key = `currentUser:v2:${userId}`;
 
     const cachedUser = await redisClient.get(key);
 
@@ -229,7 +240,7 @@ export const getCurrentUser = async (req, res) => {
       });
     }
 
-    const user = await User.findById(userId).select("-password");
+    const user = await User.findById(userId).select("-password -accessToken");
 
     if (!user) {
       return res.status(404).json({
@@ -238,7 +249,7 @@ export const getCurrentUser = async (req, res) => {
       });
     }
 
-    await redisClient.setEx(key, 3600, JSON.stringify(user));
+    await redisClient.setex(key, 3600, JSON.stringify(user));
 
     console.log("current user fetched from mongodb and cached in redis");
 
@@ -270,12 +281,13 @@ export const getUnreadMessageCount = async (req, res) => {
 };
 
 export const markMessagesAsRead = async (req, res) => {
-  const { roomId, userId } = req.body;
+  const { roomId } = req.body;
+  const userId = req.user.id;
 
-  if (!roomId || !userId) {
+  if (!isParticipant(roomId, userId)) {
     return res
-      .status(400)
-      .json({ success: false, message: "Missing roomId or userId" });
+      .status(403)
+      .json({ success: false, message: "Not your conversation" });
   }
 
   try {
@@ -283,6 +295,7 @@ export const markMessagesAsRead = async (req, res) => {
       { roomId, receiverId: userId, isRead: false },
       { $set: { isRead: true } },
     );
+    await redisClient.del(`chat:v2:${roomId}:latest`);
     res.status(200).json({ success: true, message: "Messages marked as read" });
   } catch (err) {
     console.error("Error updating isRead:", err);
@@ -306,9 +319,9 @@ export const sendContactMail = async (req, res) => {
       subject: `New Message from ${name} - Service Finder`,
       html: `
         <h3>Contact Details</h3>
-        <p><strong>Name:</strong> ${name}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Message:</strong> ${message}</p>
+        <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+        <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+        <p><strong>Message:</strong> ${escapeHtml(message)}</p>
       `,
     });
 

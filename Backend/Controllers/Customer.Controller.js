@@ -77,8 +77,8 @@ export const updateCustomerProfile = async (req, res) => {
 
     await customer.save();
 
-    await redisClient.setEx(
-      `currentUser:${customer._id}`,
+    await redisClient.setex(
+      `currentUser:v2:${customer._id}`,
       3600,
       JSON.stringify(customer),
     );
@@ -96,17 +96,7 @@ export const logoutCustomer = async (req, res) => {
   try {
     const userId = req.user?.id;
 
-    const customer = await User.findByIdAndUpdate(
-      userId,
-      {
-        $unset: {
-          accessToken: "",
-        },
-      },
-      {
-        new: true,
-      },
-    );
+    const customer = await User.findById(userId);
 
     if (!customer) {
       return res.status(404).json({

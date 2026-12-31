@@ -1,48 +1,39 @@
 import { Booking } from "../Models/Booking.Model.js";
 import { User } from "../Models/User.Model.js";
 import { Message } from "../Models/Message.Model.js";
+import { isValidObjectId } from "mongoose";
 import moment from "moment";
 import axios from "axios";
 
 export const bookProvider = async (req, res) => {
-  const providerId = req.body.providerId;
-  const services = req.body.services;
-  const customerId = req.user?.id;
+  const { providerId, services } = req.body;
 
-  if (!services || !providerId) {
-    return res.status(400).json({
-      success: false,
-      message: "Missing credentials",
-    });
+  if (req.user.role !== "customer") {
+    return res.status(403).json({ message: "Only customers can book" });
+  }
+  if (!isValidObjectId(providerId) || !Array.isArray(services) || !services.length) {
+    return res.status(400).json({ message: "Missing credentials" });
   }
 
-  const provider = await User.findById(providerId);
-
+  const provider = await User.findOne({ _id: providerId, role: "provider" });
   if (!provider) {
-    return res.status(404).json({
-      success: false,
-      message: "Provider not found",
-    });
+    return res.status(404).json({ message: "Provider not found" });
+  }
+
+  const offered = provider.servicesOffered.map((s) => s.trim().toLowerCase());
+  if (!services.every((s) => offered.includes(String(s).trim().toLowerCase()))) {
+    return res.status(400).json({ message: "Service not offered" });
   }
 
   const newBooking = await Booking.create({
     serviceName: services,
-    customerId,
+    customerId: req.user.id,
     providerId,
   });
 
-  if (newBooking) {
-    return res.status(200).json({
-      success: true,
-      message: "Booking successfull",
-      newBooking,
-    });
-  }
-
-  return res.status(500).json({
-    success: false,
-    message: "Internal server error while booking",
-  });
+  return res
+    .status(200)
+    .json({ success: true, message: "Booking successfull", newBooking });
 };
 
 export const getBookingStatus = async (req, res) => {
@@ -190,25 +181,47 @@ export const getBookingStats = async (req, res) => {
   }
 };
 
+// Allowed moves: current status -> next status
+const TRANSITIONS = {
+  pending: ["accepted", "rejected"],
+  accepted: ["completed", "rejected"],
+};
+
 export const updateStatus = async (req, res) => {
   try {
     const { status, timeSlot } = req.body;
 
-    const user = await User.findById(req.user?.id);
-    user.availability = ["pending", "completed", "rejected"].includes(status);
-    await user.save({ validateBeforeSave: false });
+    const booking = isValidObjectId(req.params.id)
+      ? await Booking.findOne({ _id: req.params.id, providerId: req.user.id })
+      : null;
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
 
-    const updated = await Booking.findByIdAndUpdate(
-      req.params.id,
-      { status, timeSlot },
-      { new: true },
-    );
+    if (!TRANSITIONS[booking.status]?.includes(status)) {
+      return res.status(400).json({ message: "Invalid status change" });
+    }
+    if (status === "accepted" && !(timeSlot?.date && timeSlot?.time)) {
+      return res.status(400).json({ message: "A date and time are required" });
+    }
 
-    res.status(200).json(updated);
+    booking.status = status;
+    if (status === "accepted") booking.timeSlot = timeSlot;
+    await booking.save();
+
+    await User.findByIdAndUpdate(req.user.id, {
+      availability: status !== "accepted",
+    });
+
+    res.status(200).json(booking);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server Error" });
   }
+};
+
+// Returns the booking only if this customer may pay for it now.
+const findPayableBooking = async (bookingId, customerId) => {
+  if (!isValidObjectId(bookingId)) return null;
+  return Booking.findOne({ _id: bookingId, customerId, status: "completed" });
 };
 
 const getPaypalAccessToken = async () => {
@@ -228,8 +241,9 @@ export const createPaypalOrder = async (req, res) => {
   try {
     const { bookingId } = req.body;
 
-    const booking = await Booking.findById(bookingId);
+    const booking = await findPayableBooking(bookingId, req.user.id);
     if (!booking) return res.status(404).json({ message: "Booking not found" });
+    if (booking.paid) return res.status(400).json({ message: "Already paid" });
 
     const provider = await User.findById(booking.providerId);
     if (!provider)
@@ -297,8 +311,11 @@ export const createPaypalOrder = async (req, res) => {
 export const capturePaypalOrder = async (req, res) => {
   try {
     const { orderID, bookingId } = req.body;
+    if (!/^[A-Za-z0-9-]+$/.test(orderID || "")) {
+      return res.status(400).json({ error: "Invalid order" });
+    }
 
-    const booking = await Booking.findById(bookingId);
+    const booking = await findPayableBooking(bookingId, req.user.id);
     if (!booking) return res.status(404).json({ message: "Booking not found" });
     if (booking.paid) {
       return res
@@ -307,68 +324,71 @@ export const capturePaypalOrder = async (req, res) => {
     }
 
     const accessToken = await getPaypalAccessToken();
+    const headers = {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const orderUrl = `https://api-m.sandbox.paypal.com/v2/checkout/orders/${orderID}`;
 
-    const captureResponse = await axios({
-      url: `https://api-m.sandbox.paypal.com/v2/checkout/orders/${orderID}/capture`,
+    // The order must be the one created for this booking, or a cheap order
+    // could be used to mark an expensive booking as paid.
+    const order = await axios({ url: orderUrl, method: "get", headers });
+    if (order.data.purchase_units?.[0]?.reference_id !== bookingId) {
+      return res.status(400).json({ error: "Order does not match booking" });
+    }
+
+    const { data } = await axios({
+      url: `${orderUrl}/capture`,
       method: "post",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
+      headers,
     });
+    const capture = data.purchase_units?.[0]?.payments?.captures?.[0];
+    if (data.status !== "COMPLETED" || capture?.status !== "COMPLETED") {
+      return res.status(400).json({ error: "Payment not captured" });
+    }
 
-    if (captureResponse.data.status === "COMPLETED") {
-      const totalAmount = parseFloat(
-        captureResponse.data.purchase_units[0].payments.captures[0].amount
-          .value,
-      );
-      const providerAmount = (totalAmount * 0.9).toFixed(2);
+    // Record the customer's payment before the payout, so a payout failure
+    // can never make them look unpaid.
+    const amount = parseFloat(capture.amount.value);
+    booking.paid = true;
+    booking.payment = {
+      method: "paypal",
+      transactionId: capture.id,
+      amount,
+      paidAt: new Date(),
+    };
+    await booking.save();
 
+    try {
       const provider = await User.findById(booking.providerId);
-      console.log(
-        "Paying out to:",
-        provider.paypalEmail,
-        "Amount:",
-        providerAmount,
-      );
-
       await axios({
         url: "https://api-m.sandbox.paypal.com/v1/payments/payouts",
         method: "post",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
+        headers,
         data: {
           sender_batch_header: {
-            sender_batch_id: `payout_${bookingId}_${Date.now()}`,
+            sender_batch_id: `payout_${bookingId}`,
             email_subject: "You have a payout!",
             recipient_type: "EMAIL",
           },
           items: [
             {
               recipient_wallet: "PAYPAL",
-              amount: {
-                value: providerAmount,
-                currency: "USD",
-              },
+              amount: { value: (amount * 0.9).toFixed(2), currency: "USD" },
               note: `Payment for booking ${bookingId}`,
               receiver: provider.paypalEmail,
             },
           ],
         },
       });
-
-      booking.paid = true;
       booking.payoutStatus = "initiated";
-      await booking.save();
-
-      return res
-        .status(200)
-        .json({ success: true, data: captureResponse.data });
+    } catch (error) {
+      console.error("Payout Error:", error.response?.data || error.message);
+      booking.payoutStatus = "failed";
     }
+    await booking.save();
 
-    res.status(400).json({ error: "Payment not captured" });
+    return res.status(200).json({ success: true });
   } catch (error) {
     console.error("Capture Error:", error.response?.data || error.message);
     res.status(500).json({ error: "Failed to complete transaction" });
@@ -389,12 +409,16 @@ export const submitRating = async (req, res) => {
   try {
     const { bookingId, rating } = req.body;
 
-    if (!bookingId || !rating)
+    const stars = Number(rating);
+    if (!isValidObjectId(bookingId) || !Number.isInteger(stars) || stars < 1 || stars > 5)
       return res
         .status(400)
         .json({ message: "Booking ID and rating required" });
 
-    const booking = await Booking.findById(bookingId);
+    const booking = await Booking.findOne({
+      _id: bookingId,
+      customerId: req.user.id,
+    });
     if (!booking) return res.status(404).json({ message: "Booking not found" });
 
     if (booking.status !== "completed")

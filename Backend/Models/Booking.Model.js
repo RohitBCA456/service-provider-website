@@ -40,6 +40,11 @@ const bookingSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    payoutStatus: {
+      type: String,
+      enum: ["none", "initiated", "failed"],
+      default: "none",
+    },
     payment: {
       method: { type: String, default: "mock-paypal" },
       transactionId: { type: String, default: null },

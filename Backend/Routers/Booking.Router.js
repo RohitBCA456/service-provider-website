@@ -18,7 +18,7 @@ router.route("/bookProvider").post(authMiddleware, bookProvider);
 router.route("/getBookingStatus").post(authMiddleware, getBookingStatus);
 router.route("/getBookingStats").get(authMiddleware, getBookingStats);
 router.route("/updateStatus/:id").put(authMiddleware, updateStatus);
-router.route("/submitRating").post(submitRating);
+router.route("/submitRating").post(authMiddleware, submitRating);
 router.route("/createPaypalOrder").post(authMiddleware, createPaypalOrder);
 router.route("/capturePaypalOrder").post(authMiddleware, capturePaypalOrder);
 router.route("/getPaypalClientId").get(getPaypalClientId);

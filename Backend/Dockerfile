@@ -4,13 +4,13 @@ WORKDIR /app
 
 # Install production dependencies
 COPY package*.json ./
-RUN npm install --production
+RUN npm ci --omit=dev
 
 # Copy application source code
 COPY . .
 
 # Expose your backend port
-EXPOSE 5000
+EXPOSE 3000
 
 # Start the Node.js application directly from source
-CMD ["node", "app.js"]
+CMD ["node", "server.js"]

@@ -4,6 +4,9 @@ import { User } from "../Models/User.Model.js";
 import { uploadOnCloudinary } from "../utilities/Cloudinary.utilities.js";
 import { invalidateProviderCache } from "../utilities/invalidateProviderCache.js";
 
+const PUBLIC_FIELDS =
+  "name email avatar role rating review location servicesOffered Pricing availability";
+
 export const getALLNearByProviders = async (req, res) => {
   try {
     const { lat, lng, service } = req.query;
@@ -12,7 +15,7 @@ export const getALLNearByProviders = async (req, res) => {
 
     const gridLat = parseFloat(lat).toFixed(2);
     const gridLng = parseFloat(lng).toFixed(2);
-    const cacheKey = `geo:providers:${gridLat}:${gridLng}:${service || "all"}`;
+    const cacheKey = `geo:v2:providers:${gridLat}:${gridLng}:${service || "all"}`;
 
     console.log("Fetching providers with cache key:", cacheKey);
 
@@ -53,9 +56,9 @@ export const getALLNearByProviders = async (req, res) => {
         query.servicesOffered = { $in: servicesArray };
       }
 
-      providers = await User.find(query).select("-password").lean();
+      providers = await User.find(query).select(PUBLIC_FIELDS).lean();
 
-      await redisClient.setEx(cacheKey, 600, JSON.stringify(providers));
+      await redisClient.setex(cacheKey, 600, JSON.stringify(providers));
     }
 
     const filteredProviders = providers.filter(
@@ -71,9 +74,9 @@ export const getALLNearByProviders = async (req, res) => {
 
 export const getSingleProvider = async (req, res) => {
   try {
-    const provider = await User.findById(req.params.providerId);
-
-    console.log(provider);
+    const provider = await User.findById(req.params.providerId).select(
+      PUBLIC_FIELDS,
+    );
 
     if (!provider || provider.role !== "provider") {
       return res.status(404).json({ error: "Provider not found" });
@@ -109,12 +112,18 @@ export const updateProviderProfile = async (req, res) => {
 
     if (avatar) {
       const uploadResponse = await uploadOnCloudinary(avatar);
+      if (!uploadResponse) throw new Error("Avatar upload failed");
       provider.avatar = uploadResponse.secure_url;
     }
 
     if (paypalEmail) provider.paypalEmail = paypalEmail;
 
     if (name) provider.name = name;
+
+    // Services and prices are parallel arrays, so they must be added together.
+    if (Boolean(servicesOffered) !== Boolean(pricing)) {
+      return res.status(400).json({ error: "Service and price go together." });
+    }
 
     if (servicesOffered) {
       provider.servicesOffered = [
@@ -137,8 +146,8 @@ export const updateProviderProfile = async (req, res) => {
 
     await provider.save();
 
-    await redisClient.setEx(
-      `currentUser:${provider._id}`,
+    await redisClient.setex(
+      `currentUser:v2:${provider._id}`,
       3600,
       JSON.stringify(provider),
     );
@@ -158,17 +167,7 @@ export const logoutProvider = async (req, res) => {
   try {
     const userId = req.user?.id;
 
-    const provider = await User.findByIdAndUpdate(
-      userId,
-      {
-        $unset: {
-          accessToken: "",
-        },
-      },
-      {
-        new: true,
-      },
-    );
+    const provider = await User.findById(userId);
 
     if (!provider) {
       return res.status(404).json({
@@ -217,7 +216,7 @@ export const updateServicePair = async (req, res) => {
         .json({ message: "Service or pricing list is invalid." });
     }
 
-    if (index < 0 || index >= user.servicesOffered.length) {
+    if (!Number.isInteger(index) || index < 0 || index >= user.servicesOffered.length) {
       return res.status(400).json({ message: "Invalid index." });
     }
 
@@ -228,8 +227,8 @@ export const updateServicePair = async (req, res) => {
 
     await invalidateProviderCache();
 
-    await redisClient.setEx(
-      `currentUser:${user._id}`,
+    await redisClient.setex(
+      `currentUser:v2:${user._id}`,
       3600,
       JSON.stringify(user),
     );
@@ -258,7 +257,7 @@ export const deleteServicePair = async (req, res) => {
       return res.status(404).json({ message: "Provider not found." });
     }
 
-    if (index < 0 || index >= user.servicesOffered.length) {
+    if (!Number.isInteger(index) || index < 0 || index >= user.servicesOffered.length) {
       return res.status(400).json({ message: "Invalid index." });
     }
 
@@ -269,8 +268,8 @@ export const deleteServicePair = async (req, res) => {
 
     await invalidateProviderCache();
 
-    await redisClient.setEx(
-      `currentUser:${user._id}`,
+    await redisClient.setex(
+      `currentUser:v2:${user._id}`,
       3600,
       JSON.stringify(user),
     );

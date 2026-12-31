@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -57,7 +58,7 @@ function CreateAccount() {
 
     // ✅ Dynamic endpoint based on role
     const url =
-      "https://service-provider-website.onrender.com/api/v1/auth/registerUser";
+      `${API_URL}/api/v1/auth/registerUser`;
 
     toast
       .promise(

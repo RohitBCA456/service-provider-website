@@ -6,7 +6,7 @@ const userSchema = new Schema(
   {
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true },
-    password: String,
+    password: { type: String, select: false },
     role: { type: String, enum: ["customer", "provider"], required: true },
 
     avatar: {
@@ -43,18 +43,16 @@ const userSchema = new Schema(
       type: String,
     },
 
-    accessToken: String, // For authentication
   },
   { timestamps: true }
 );
 
 userSchema.index({ location: "2dsphere" });
 
-userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
 
   this.password = await bcrypt.hash(this.password, 10);
-  next();
 });
 
 userSchema.methods.isCorrectPassword = function (password) {

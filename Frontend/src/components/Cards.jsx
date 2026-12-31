@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import axios from "axios";
 import { Wrench, Lightbulb, BookOpenCheck, Hammer } from "lucide-react";
 import { Sparkles } from "lucide-react";
@@ -66,7 +67,7 @@ const Features = () => {
       toast.loading("Finding nearby providers...");
 
       try {
-        const res = await axios.get("https://service-provider-website.onrender.com/api/v1/providers/getAllNearByProviders", {
+        const res = await axios.get(`${API_URL}/api/v1/providers/getAllNearByProviders`, {
           params: { lat, lng, service },
           withCredentials: true,
         });

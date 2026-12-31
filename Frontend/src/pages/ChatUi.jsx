@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { socket } from "../Socket.js";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -38,7 +39,7 @@ const ChatPage = () => {
         // If no cursor is passed, Backend hits Redis (Upstash) for Page 1
         const queryCursor = !isInitial && cursor ? `&cursor=${cursor}` : "";
         const res = await fetch(
-          `https://service-provider-website.onrender.com/api/v1/auth/getChatHistory/${roomId}?limit=20${queryCursor}`,
+          `${API_URL}/api/v1/auth/getChatHistory/${roomId}?limit=20${queryCursor}`,
           { credentials: "include" },
         );
         const data = await res.json();
@@ -86,7 +87,7 @@ const ChatPage = () => {
       // Fetch Current User
       try {
         const res = await fetch(
-          "https://service-provider-website.onrender.com/api/v1/auth/getCurrentUser",
+          `${API_URL}/api/v1/auth/getCurrentUser`,
           { credentials: "include" },
         );
         const data = await res.json();
@@ -100,7 +101,8 @@ const ChatPage = () => {
       if (targetUserId) {
         try {
           const res = await fetch(
-            `https://service-provider-website.onrender.com/api/v1/auth/getUserDetails/${targetUserId}`,
+            `${API_URL}/api/v1/auth/getUserDetails/${targetUserId}`,
+            { credentials: "include" },
           );
           const data = await res.json();
           if (data.success) setUserDetails(data.user);
@@ -121,7 +123,7 @@ const ChatPage = () => {
     }
 
     try {
-      const res = await fetch("https://service-provider-website.onrender.com/api/v1/auth/markAsRead", {
+      const res = await fetch(`${API_URL}/api/v1/auth/markAsRead`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -151,10 +153,11 @@ const ChatPage = () => {
   useEffect(() => {
     if (!currentUserId) return;
 
-    socket.emit("join", currentUserId);
+    // The server identifies us from the login cookie.
+    socket.connect();
 
     socket.on("receive-message", (data) => {
-      // Only add to UI if message belongs to THIS room
+      if (data.senderId !== targetUserId) return;
       setMessages((prev) => [
         ...prev,
         {
@@ -168,7 +171,7 @@ const ChatPage = () => {
     });
 
     return () => socket.off("receive-message");
-  }, [currentUserId]);
+  }, [currentUserId, targetUserId]);
 
   // 5. Scroll & Input Handlers
   const handleScroll = (e) => {
