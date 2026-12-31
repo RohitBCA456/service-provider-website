@@ -1,3 +1,4 @@
+import { API_URL } from "./config.js";
 import { io } from "socket.io-client";
 
-export const socket = io("https://service-provider-website.onrender.com");
+export const socket = io(API_URL, { withCredentials: true, autoConnect: false });

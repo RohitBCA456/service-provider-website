@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiTag, FiDollarSign, FiPlus, FiAlertCircle, FiCheckCircle } from "react-icons/fi";
@@ -44,7 +45,7 @@ export default function AddServiceForm() {
 
     try {
       const response = await fetch(
-        "https://service-provider-website.onrender.com/api/v1/providers/updateProvider",
+        `${API_URL}/api/v1/providers/updateProvider`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

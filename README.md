@@ -381,3 +381,10 @@ All routes are prefixed with `/api/v1`. Routes marked with 🔒 require a valid 
 ---
 
 > ⚙️ *Admin Panel is currently under development.*
+---
+
+## Configuration and tests
+
+- Backend: `MONGO_URI`, `REDIS_HOST`, `JWT_SECRET`, `ORIGIN`, plus Cloudinary, Resend and PayPal keys. Set `REDIS_TLS=false` for local Redis.
+- Frontend: `VITE_API_URL` sets the backend address (defaults to the hosted one).
+- Tests: with local MongoDB and Redis running, `cd Backend && npm test`. The tests wipe the `sp_test` database and the local Redis.

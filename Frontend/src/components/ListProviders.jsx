@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import { useEffect, useRef, useState } from "react";
 import { Star, MapPin } from "lucide-react";
 import axios from "axios";
@@ -129,7 +130,7 @@ export default function MarqueeProviderDemo() {
       if (!coords) return;
 
       try {
-        const url = `https://service-provider-website.onrender.com/api/v1/providers/getAllNearByProviders?lat=${coords.lat}&lng=${coords.lng}&service=${service}`;
+        const url = `${API_URL}/api/v1/providers/getAllNearByProviders?lat=${coords.lat}&lng=${coords.lng}&service=${service}`;
         const res = await axios.get(url, {
           withCredentials: true,
         });

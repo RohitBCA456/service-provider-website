@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
@@ -21,7 +22,7 @@ const ProviderProfile = () => {
     const fetchProvider = async () => {
       try {
         const res = await axios.get(
-          `https://service-provider-website.onrender.com/api/v1/providers/getProvider/${providerId}`
+          `${API_URL}/api/v1/providers/getProvider/${providerId}`
         );
         setProvider(res.data.provider || {});
       } catch (err) {
@@ -51,7 +52,7 @@ const ProviderProfile = () => {
 
     try {
       const res = await fetch(
-        "https://service-provider-website.onrender.com/api/v1/booking/bookProvider",
+        `${API_URL}/api/v1/booking/bookProvider`,
         {
           method: "POST",
           credentials: "include",

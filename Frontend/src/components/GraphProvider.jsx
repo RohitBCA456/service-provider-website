@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 "use client";
 
 import React, { useState, useEffect } from "react";
@@ -106,7 +107,7 @@ export default function ProviderHome() {
     const fetchChartData = async () => {
       try {
         const res = await axios.get(
-          "https://service-provider-website.onrender.com/api/v1/booking/getBookingChartData",
+          `${API_URL}/api/v1/booking/getBookingChartData`,
           { withCredentials: true }
         );
         setWeeklyData(res.data.weeklyData || []);

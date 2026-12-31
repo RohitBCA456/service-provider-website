@@ -31,6 +31,7 @@ const uploadOnCloudinary = async (localFilePath) => {
     return response;
   } catch (error) {
     console.error("Cloudinary upload failed:", error.message || error);
+    fs.rmSync(localFilePath, { force: true });
     return null;
   }
 };

@@ -1,4 +1,6 @@
 import { Server } from "socket.io";
+import jwt from "jsonwebtoken";
+import { isValidObjectId } from "mongoose";
 import { Message } from "../Models/Message.Model.js";
 import { redisClient } from "../config/redis.config.js";
 
@@ -9,14 +11,40 @@ export const initSocket = (httpServer) => {
     cors: {
       origin: process.env.ORIGIN || "http://localhost:5173",
       methods: ["GET", "POST"],
+      credentials: true,
     },
   });
 
-  io.on("connection", (socket) => {
-    console.log("Socket connected:", socket.id);
+  // Identity comes from the login cookie, never from what the client sends.
+  io.use((socket, next) => {
+    try {
+      const token = socket.handshake.headers.cookie
+        ?.split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("accessToken="))
+        ?.slice("accessToken=".length);
+      socket.userId = jwt.verify(token, process.env.JWT_SECRET).id;
+      next();
+    } catch {
+      next(new Error("Authentication failed"));
+    }
+  });
 
-    socket.on("send-message", async ({ senderId, receiverId, message }) => {
+  io.on("connection", (socket) => {
+    socket.join(socket.userId);
+
+    socket.on("send-message", async ({ receiverId, message } = {}) => {
       try {
+        const senderId = socket.userId;
+        if (
+          !isValidObjectId(receiverId) ||
+          typeof message !== "string" ||
+          !message.trim() ||
+          message.length > 2000
+        ) {
+          return;
+        }
+
         const participants = [senderId, receiverId].sort();
         const roomId = `${participants[0]}-${participants[1]}`;
 
@@ -27,20 +55,7 @@ export const initSocket = (httpServer) => {
           roomId,
         });
 
-        const cacheKey = `chat:${roomId}:latest`;
-        const cachedMessages = await redisClient.get(cacheKey);
-
-        if (cachedMessages) {
-          const parsedCache = JSON.parse(cachedMessages);
-
-          parsedCache.messages.push(newMessage);
-
-          if (parsedCache.messages.length > 20) {
-            parsedCache.messages.shift();
-          }
-
-          await redisClient.setEx(cacheKey, 3600, JSON.stringify(parsedCache));
-        }
+        await redisClient.del(`chat:v2:${roomId}:latest`);
 
         socket.to(receiverId).emit("receive-message", {
           id: newMessage._id,
@@ -51,11 +66,6 @@ export const initSocket = (httpServer) => {
       } catch (error) {
         console.error("Error saving message:", error);
       }
-    });
-
-    socket.on("join", (userId) => {
-      socket.join(userId);
-      console.log("User joined room:", userId);
     });
 
     socket.on("disconnect", () => {

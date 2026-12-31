@@ -37,9 +37,9 @@ export const authMiddleware = async (req, res, next) => {
     next();
   } catch (error) {
     console.error("Authentication error:", error);
-    return res.status(500).json({
+    return res.status(401).json({
       success: false,
-      message: "Internal server error during authentication",
+      message: "Invalid or expired token",
     });
   }
 };

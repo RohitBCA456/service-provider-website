@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import axios from "axios";
 import {
   ClipboardList,
@@ -26,7 +27,7 @@ const Features = () => {
     const fetchBookingStats = async () => {
       try {
         const res = await axios.get(
-          "https://service-provider-website.onrender.com/api/v1/booking/getBookingStats",
+          `${API_URL}/api/v1/booking/getBookingStats`,
           {
             withCredentials: true,
           }
@@ -108,7 +109,7 @@ const Features = () => {
   const fetchUnreadRoomsCount = async () => {
     try {
       const res = await axios.get(
-        "https://service-provider-website.onrender.com/api/v1/auth/getUnreadRoomsCount",
+        `${API_URL}/api/v1/booking/getBookingStats`,
         { withCredentials: true }
       );
       setUnreadCount(res.data.unreadRoomsCount);
@@ -120,12 +121,13 @@ const Features = () => {
   useEffect(() => {
     fetchUnreadRoomsCount();
 
-    socket.on("new-message", () => {
+    socket.connect();
+    socket.on("receive-message", () => {
       fetchUnreadRoomsCount(); 
     });
 
     return () => {
-      socket.off("new-message");
+      socket.off("receive-message");
     };
   }, []);
 

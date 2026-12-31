@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -19,7 +20,7 @@ function Login() {
     try {
       toast
         .promise(
-          axios.post("https://service-provider-website.onrender.com/api/v1/auth/login", body, {
+          axios.post(`${API_URL}/api/v1/auth/login`, body, {
             withCredentials: true,
           }),
           {

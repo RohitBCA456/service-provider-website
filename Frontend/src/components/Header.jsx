@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState, useEffect, useRef } from "react";
 import {
   MagnifyingGlassIcon,
@@ -36,7 +37,7 @@ const ServiceFinderHeader = ({ theme, setTheme }) => {
     toast
       .promise(
         axios.get(
-          "https://service-provider-website.onrender.com/api/v1/providers/logoutProvider",
+          `${API_URL}/api/v1/providers/logoutProvider`,
           {
             withCredentials: true,
           }
@@ -68,7 +69,7 @@ const ServiceFinderHeader = ({ theme, setTheme }) => {
         toast.promise(
           (async () => {
             const res = await axios.get(
-              "https://service-provider-website.onrender.com/api/v1/providers/getAllNearByProviders",
+              `${API_URL}/api/v1/providers/getAllNearByProviders`,
               {
                 params: {
                   lat,

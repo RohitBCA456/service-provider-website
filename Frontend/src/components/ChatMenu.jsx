@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -14,7 +15,7 @@ const StackListActionMenu = () => {
   const fetchRole = async () => {
     try {
       const res = await axios.get(
-        "https://service-provider-website.onrender.com/api/v1/auth/fetchUserRole",
+        `${API_URL}/api/v1/auth/fetchUserRole`,
         {
           withCredentials: true,
         }
@@ -28,7 +29,7 @@ const StackListActionMenu = () => {
   const fetchBookings = async () => {
     try {
       const res = await axios.post(
-        "https://service-provider-website.onrender.com/api/v1/booking/getBookingStatus",
+        `${API_URL}/api/v1/booking/getBookingStatus`,
         {},
         { withCredentials: true }
       );

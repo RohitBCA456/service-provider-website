@@ -1,3 +1,4 @@
+import { API_URL } from "../config.js";
 import React, { useState } from "react";
 import axios from "axios";
 
@@ -27,7 +28,7 @@ export const ContactUsMapForm = () => {
 
     try {
       const res = await axios.post(
-        "https://service-provider-website.onrender.com/api/v1/auth/sendEmail",
+        `${API_URL}/api/v1/auth/sendEmail`,
         {
           name: formData.name,
           email: formData.email,
